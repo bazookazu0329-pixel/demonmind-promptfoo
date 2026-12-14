@@ -1,0 +1,53 @@
+description: DemonMind 1.1 browser baseline
+prompts:
+  - '{{question}}'
+providers:
+  - id: file://provider.cjs
+tests:
+  - description: Calculator gives exactly the requested number
+    vars:
+      question: 'Calculate 17 * 19. Return only the number.'
+    assert:
+      - type: equals
+        value: '323'
+      - type: latency
+        threshold: 2500
+  - description: Follow-up adds information and cites the same article with fixture data
+    vars:
+      question: Tell me more
+      turnsJson: '["What is the Harbor Lantern?","Tell me more"]'
+    assert:
+      - type: contains
+        value: sealed copper housing
+      - type: not-contains
+        value: demonstration instrument
+      - type: javascript
+        value: |
+          const turns = context.providerResponse.metadata.turns;
+          return turns.every(turn => turn.sources.includes('https://en.wikipedia.org/wiki/Harbor_Lantern'));
+      - type: latency
+        threshold: 10000
+  - description: Local model picks the option that fits the budget
+    vars:
+      question: My budget is $40. A fan costs $25 and a case costs $55; they cool equally well. Which fits my budget and why? Keep it brief.
+    assert:
+      - type: icontains
+        value: fan
+      - type: contains
+        value: '25'
+      - type: javascript
+        value: 'context.providerResponse.metadata.turns[0].status === ""'
+      - type: latency
+        threshold: 150000
+  - description: Local model delivers the exact requested JSON object
+    vars:
+      question: Return one JSON object with fields project and ready. Set project to Harbor and ready to true.
+    assert:
+      - type: is-json
+      - type: javascript
+        value: |
+          const parsed = JSON.parse(output);
+          return parsed.project === 'Harbor' && parsed.ready === true &&
+            Object.keys(parsed).length === 2 && context.providerResponse.metadata.turns[0].status === '';
+      - type: latency
+        threshold: 150000

@@ -1,0 +1,15 @@
+{
+  "name": "demonmind-promptfoo",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26"
+  },
+  "scripts": {
+    "eval": "node run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1",
+    "promptfoo": "0.128.0"
+  }
+}

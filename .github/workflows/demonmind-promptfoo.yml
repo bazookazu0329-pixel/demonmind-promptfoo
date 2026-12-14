@@ -1,0 +1,66 @@
+name: DemonMind Promptfoo
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demonmind-promptfoo
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    if: github.event.repository.private == false || vars.DEMONMIND_ALLOW_PRIVATE_CI == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: evals/promptfoo
+    env:
+      DM_EVAL_PROFILE: ${{ github.workspace }}/evals/promptfoo/.cache/chromium
+      DM_EVAL_PUBLIC_SITE: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: evals/promptfoo/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Get the live model configuration fingerprint
+        id: model
+        run: |
+          curl --fail --silent --show-error --max-time 30 https://demonmind.com/engine/gemma-cpu.js -o "$RUNNER_TEMP/gemma-cpu.js"
+          curl --fail --silent --show-error --max-time 30 https://demonmind.com/engine/model-download.js -o "$RUNNER_TEMP/model-download.js"
+          digest=$(cat "$RUNNER_TEMP/gemma-cpu.js" "$RUNNER_TEMP/model-download.js" | sha256sum | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Restore downloaded Gemma weights
+        id: weights
+        uses: actions/cache/restore@v4
+        with:
+          path: evals/promptfoo/.cache/chromium/Default/File System
+          key: demonmind-opfs-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.model.outputs.digest }}-${{ hashFiles('evals/promptfoo/package-lock.json') }}
+      - name: Evaluate with the local model
+        run: npm run eval
+      - name: Upload Promptfoo report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: demonmind-promptfoo-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evals/promptfoo/results/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Save downloaded Gemma weights
+        if: ${{ !cancelled() && steps.weights.outputs.cache-hit != 'true' && hashFiles('evals/promptfoo/results/*.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: evals/promptfoo/.cache/chromium/Default/File System
+          key: ${{ steps.weights.outputs.cache-primary-key }}
