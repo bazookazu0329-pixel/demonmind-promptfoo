@@ -1,6 +1,6 @@
 class DemonMindProvider {
   id() {
-    return 'demonmind-1.1-browser';
+    return 'demonmind-browser';
   }
 
   async callApi(prompt, context) {

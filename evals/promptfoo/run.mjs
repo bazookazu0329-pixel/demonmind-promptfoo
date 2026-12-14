@@ -195,17 +195,21 @@ try {
   page = await browser.newPage();
   await Promise.all(restoredPages.map(restored => restored.close()));
   appServer = await listen(createServer(serveApp), port);
-  await page.addInitScript(() => {
-    localStorage.setItem('jarvis.chatMode', 'demonmind-v1');
+  await page.addInitScript(mode => {
+    localStorage.setItem('jarvis.chatMode', mode);
     localStorage.setItem('demonmind.settings', JSON.stringify({ personality: 'Direct', onlineSources: true }));
     localStorage.removeItem('jarvis.speak');
-  });
+  }, process.env.DM_EVAL_CHAT_MODE || 'demonmind-v1');
   await page.route('**/*', routeBrowser);
   await page.goto(appOrigin + '/#console');
-  console.log('Opening DemonMind 1.1 in Chromium. First setup may need to download the model.');
-  await page.waitForFunction(() => document.body.dataset.ready === 'yes' &&
-    document.querySelector('#ai-progress').textContent.includes('demonmind-1.1 ready') &&
-    document.querySelector('#conversation-select').value, null, { timeout: Number(process.env.DM_EVAL_STARTUP_TIMEOUT_MS || 900000) });
+  console.log('Opening DemonMind in Chromium. First setup may need to download the model.');
+  await page.waitForFunction(expected => {
+    const model = document.querySelector('#model-name')?.textContent.trim();
+    return document.body.dataset.ready === 'yes' && model && (!expected || model === expected) &&
+      document.querySelector('#ai-progress').textContent.includes(model + ' ready') &&
+      document.querySelector('#conversation-select').value;
+  }, process.env.DM_EVAL_EXPECTED_MODEL || null, { timeout: Number(process.env.DM_EVAL_STARTUP_TIMEOUT_MS || 900000) });
+  console.log('Loaded', await page.locator('#model-name').innerText(), await page.locator('#inference').innerText());
   bridge = await listen(createServer(serveEvaluation), 0);
   const cli = join(here, 'node_modules/promptfoo/package.json');
   const packageConfig = JSON.parse(await readFile(cli, 'utf8'));

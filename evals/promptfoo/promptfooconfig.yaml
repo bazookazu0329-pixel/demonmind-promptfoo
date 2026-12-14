@@ -1,4 +1,4 @@
-description: DemonMind 1.1 browser baseline
+description: DemonMind browser regression checks
 prompts:
   - '{{question}}'
 providers:
